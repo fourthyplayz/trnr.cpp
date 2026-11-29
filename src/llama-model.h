@@ -840,6 +840,7 @@ struct llama_model {
     std::vector<uint64_t> engram_multipliers;
 
     struct ggml_tensor * tok_embd   = nullptr;
+    struct ggml_tensor * trnr_rot = nullptr;  // trnr.cpp: expert input rotation
     struct ggml_tensor * type_embd  = nullptr;
     struct ggml_tensor * pos_embd   = nullptr;
     struct ggml_tensor * tok_norm   = nullptr;

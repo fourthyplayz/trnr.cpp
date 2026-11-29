@@ -18,6 +18,10 @@ void llama_model_olmoe::load_arch_tensors(llama_model_loader &) {
     output_norm = create_tensor(tn(LLM_TENSOR_OUTPUT_NORM, "weight"), {n_embd}, 0);
     output      = create_tensor(tn(LLM_TENSOR_OUTPUT,      "weight"), {n_embd, n_vocab}, 0);
 
+    // trnr.cpp: input rotation for ternary expert weights. Absent from stock
+    // models, so it is optional and the graph is a no-op without it.
+    trnr_rot = create_tensor(tn(LLM_TENSOR_TRNR_ROT, "weight"), {n_embd, n_embd}, TENSOR_NOT_REQUIRED);
+
     for (int i = 0; i < n_layer; ++i) {
         auto & layer = layers[i];
 
@@ -123,6 +127,14 @@ llama_model_olmoe::graph::graph(const llm_graph_params & params) : llm_graph_con
                 model.layers[il].ffn_norm, NULL,
                 LLM_NORM_RMS, il);
         cb(cur, "ffn_norm", il);
+
+        // trnr.cpp: rotate the expert input into the quantization basis.
+        // The router weights were pre-multiplied by H at conversion time, so the
+        // router still produces exactly the logits it would on the raw input.
+        if (model.trnr_rot != nullptr) {
+            cur = build_lora_mm(model.trnr_rot, cur);
+            cb(cur, "trnr_rot", il);
+        }
 
         cur = build_moe_ffn(cur,
                 model.layers[il].ffn_gate_inp,
